@@ -123,7 +123,8 @@ async function addToken(
     .run(merchant, access.ciphertext, access.iv, refresh.ciphertext, refresh.iv, expiry);
 }
 
-beforeEach(async () => {
+beforeEach(async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-12-26T12:00:00Z") });
   sql = new DatabaseSync(":memory:");
   sql.exec(
     readFileSync(new URL("../migrations/0001_payment_attempts.sql", import.meta.url), "utf8"),
@@ -343,7 +344,7 @@ test("shipping is charged once at a tax-inclusive flat rate", async () => {
 });
 
 test("both event pickups require no address, charge no shipping, and use Ontario HST", async (t) => {
-  t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-10-10T12:00:00Z") });
+  t.mock.timers.setTime(Date.parse("2026-10-10T12:00:00Z"));
   for (const [method, event] of Object.entries(PICKUP_EVENTS)) {
     const id = crypto.randomUUID();
     const input = { name: "Pickup Buyer", email: "buyer@example.com", method, province: "AB" };
@@ -390,7 +391,7 @@ test("pickup rejects expired events and missing contact details", () => {
 });
 
 test("pickup cannot be switched on retry and altered fees, taxes or event fail verification", async (t) => {
-  t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-10-10T12:00:00Z") });
+  t.mock.timers.setTime(Date.parse("2026-10-10T12:00:00Z"));
   const id = crypto.randomUUID();
   const input = { name: "Buyer", email: "buyer@example.com", method: "wrpf-2026" };
   assert.equal((await checkout(id, [item], { shipping: input })).status, 200);
@@ -1334,7 +1335,7 @@ test("merchant alerts exclude historical and unpaid orders", async () => {
 });
 
 test("paid pickup queues one merchant alert with event details and no shipping email", async (t) => {
-  t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-10-10T12:00:00Z") });
+  t.mock.timers.setTime(Date.parse("2026-10-10T12:00:00Z"));
   const id = crypto.randomUUID();
   assert.equal(
     (
@@ -1437,7 +1438,7 @@ test("Square-added 3XL is listed and can reach checkout", async () => {
 });
 
 test("Toronto sale discounts every unit, excludes shipping and rejects a wrong discount", async (t) => {
-  t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-12-28T05:00:00Z") });
+  t.mock.timers.setTime(Date.parse("2026-12-28T05:00:00Z"));
   const id = crypto.randomUUID();
   const items = [{ ...item, quantity: 2 }];
   const prices = { expectedPrices: [{ variationId: item.variationId, amount: 2500 }] };
@@ -1453,10 +1454,10 @@ test("Toronto sale discounts every unit, excludes shipping and rejects a wrong d
   t.mock.timers.tick(14 * 86400000);
   assert.equal((await checkout(undefined, items, prices)).status, 409);
 });
-test("sale covers exactly Dec 28 through Jan 10 in Toronto", async () => {
+test("sale runs from Dec 27 afternoon through Jan 10 in Toronto", async () => {
   const { onSale } = await import("../src/lib/sale.ts");
-  assert.equal(onSale(Date.parse("2026-12-28T04:59:59Z")), false);
-  assert.equal(onSale(Date.parse("2026-12-28T05:00:00Z")), true);
+  assert.equal(onSale(Date.parse("2026-12-27T20:13:59Z")), false);
+  assert.equal(onSale(Date.parse("2026-12-27T20:14:00Z")), true);
   assert.equal(onSale(Date.parse("2027-01-11T04:59:59Z")), true);
   assert.equal(onSale(Date.parse("2027-01-11T05:00:00Z")), false);
 });

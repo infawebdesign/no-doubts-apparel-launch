@@ -1,4 +1,4 @@
-export const start = Date.parse("2026-12-28T00:00:00-05:00");
+export const start = Date.parse("2026-12-27T15:14:00-05:00");
 export const end = Date.parse("2027-01-11T00:00:00-05:00");
 export const onSale = (now = Date.now()) => now >= start && now < end;
 export const savings = 500;
