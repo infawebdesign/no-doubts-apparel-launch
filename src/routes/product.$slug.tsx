@@ -1,7 +1,8 @@
+import { Price } from "@/components/site/Sale";
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { formatPrice, getProduct, products, type Product } from "@/lib/products";
+import { getProduct, products, type Product } from "@/lib/products";
 import {
   findSquareItem,
   itemCurrency,
@@ -177,7 +178,7 @@ function ProductDetail({ product }: { product: Product }) {
         <div className="lg:sticky lg:top-28 lg:h-fit">
           <h1 className="display text-4xl sm:text-6xl">{product.name}</h1>
           <p className="mt-4 text-xl font-semibold">
-            {isPending ? "\u2014" : `${formatPrice(price)} ${currency}`}
+            {isPending ? "\u2014" : <><Price amount={price} /> {currency}</>}
           </p>
           <p className="label mt-1 text-muted-foreground">
             All sizes same price + applicable GST/HST

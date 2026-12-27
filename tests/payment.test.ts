@@ -236,6 +236,9 @@ beforeEach(async () => {
       order.fulfillments = body.order.fulfillments;
       order.line_items = body.order.line_items.map((charge: any) => ({
         ...charge,
+        total_discount_money: body.order.discounts?.find(
+          (d: any) => d.uid === charge.applied_discounts?.[0]?.discount_uid,
+        )?.amount_money,
         total_tax_money: {
           amount: charge.applied_taxes?.length
             ? Math.round(
@@ -1397,7 +1400,11 @@ test("temporary order verification failures retain a queued notification for ret
   assert.equal(sends, 1);
 });
 
-for (const [name, amount] of [["Heavy Strike Black", 3500], ["Heavy Strike White", 3500], ["Varsity Hoodie", 4000]] as const) {
+for (const [name, amount] of [
+  ["Heavy Strike Black", 3500],
+  ["Heavy Strike White", 3500],
+  ["Varsity Hoodie", 4000],
+] as const) {
   test(`${name} uses live Square stock and can reach checkout`, async () => {
     objects[0].item_data.name = name;
     objects[0].item_data.variations[0].item_variation_data.price_money.amount = amount;
@@ -1407,8 +1414,14 @@ for (const [name, amount] of [["Heavy Strike Black", 3500], ["Heavy Strike White
     assert.equal(body.items[0].name, name);
     assert.equal(body.items[0].variations[0].priceAmount, amount);
     assert.equal(body.items[0].variations[0].availableQuantity, 3);
-    assert.equal((await checkout(undefined, [{ variationId: "variation-m", quantity: 1 }])).status, 200);
-    assert.equal((await checkout(undefined, [{ variationId: "variation-m", quantity: 4 }])).status, 409);
+    assert.equal(
+      (await checkout(undefined, [{ variationId: "variation-m", quantity: 1 }])).status,
+      200,
+    );
+    assert.equal(
+      (await checkout(undefined, [{ variationId: "variation-m", quantity: 4 }])).status,
+      409,
+    );
   });
 }
 
@@ -1421,4 +1434,29 @@ test("Square-added 3XL is listed and can reach checkout", async () => {
     (await checkout(undefined, [{ variationId: "variation-3xl", quantity: 1 }])).status,
     200,
   );
+});
+
+test("Toronto sale discounts every unit, excludes shipping and rejects a wrong discount", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-12-28T05:00:00Z") });
+  const id = crypto.randomUUID();
+  const items = [{ ...item, quantity: 2 }];
+  const prices = { expectedPrices: [{ variationId: item.variationId, amount: 2500 }] };
+  assert.equal((await checkout(id, items, prices)).status, 200);
+  const request = created()[0]!.body.order;
+  assert.equal(request.discounts[0].amount_money.amount, 1000);
+  assert.equal(
+    request.line_items.find((l: any) => l.uid === "shipping").applied_discounts,
+    undefined,
+  );
+  order.line_items[0].total_discount_money.amount = 500;
+  assert.equal((await checkout(id, items, prices)).status, 503);
+  t.mock.timers.tick(14 * 86400000);
+  assert.equal((await checkout(undefined, items, prices)).status, 409);
+});
+test("sale covers exactly Dec 28 through Jan 10 in Toronto", async () => {
+  const { onSale } = await import("../src/lib/sale.ts");
+  assert.equal(onSale(Date.parse("2026-12-28T04:59:59Z")), false);
+  assert.equal(onSale(Date.parse("2026-12-28T05:00:00Z")), true);
+  assert.equal(onSale(Date.parse("2027-01-11T04:59:59Z")), true);
+  assert.equal(onSale(Date.parse("2027-01-11T05:00:00Z")), false);
 });

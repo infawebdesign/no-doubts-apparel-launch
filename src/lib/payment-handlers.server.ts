@@ -1,3 +1,4 @@
+import { onSale, unitPrice, saleDiscounts, saleMatches } from "./sale.ts";
 import { stockMessage } from "./cart-stock.ts";
 import { parseCart, validAttempt, squareCheckoutUrl } from "./payment-contract.ts";
 import { parseShipping, shippingOrderFields, hasExpectedShipping } from "./shipping.ts";
@@ -154,6 +155,7 @@ export async function checkoutHandler(request: Request, env = undefined as Squar
         { error: shortages.map((item) => item.message).join(" "), stockIssues: shortages },
         409,
       );
+    const active = onSale();
     if (!attempt) {
       for (const line of cart) {
         const variation = byId.get(line.variationId);
@@ -165,7 +167,9 @@ export async function checkoutHandler(request: Request, env = undefined as Squar
             !Array.isArray(prices) ||
             prices.length !== cart.length ||
             prices.filter(
-              (price) => price?.variationId === line.variationId && price.amount === detail.amount,
+              (price) =>
+                price?.variationId === line.variationId &&
+                price.amount === unitPrice(detail.amount!, active),
             ).length !== 1
           )
             throw new PaymentError(
@@ -180,8 +184,10 @@ export async function checkoutHandler(request: Request, env = undefined as Squar
           location_id: config.locationId,
           reference_id: id,
           ...shippingOrderFields(shipping),
+          ...(active ? { discounts: saleDiscounts(cart) } : {}),
           line_items: [
-            ...cart.map((line) => ({
+            ...cart.map((line, i) => ({
+              ...(active ? { applied_discounts: [{ discount_uid: "sale-" + i }] } : {}),
               catalog_object_id: line.variationId,
               ...(byId.get(line.variationId)?.version
                 ? { catalog_version: byId.get(line.variationId)!.version }
@@ -234,6 +240,8 @@ export async function checkoutHandler(request: Request, env = undefined as Squar
     ) {
       throw new PaymentError(409, "Checkout changed. Please reload your bag.");
     }
+    if (Boolean(JSON.parse(attempt.request_json).order.discounts?.length) !== active)
+      throw new PaymentError(409, "Sale pricing changed. Please reopen your bag.");
     if (attempt.checkout_url && attempt.order_id) {
       if (!squareCheckoutUrl(attempt.checkout_url))
         throw new PaymentError(503, "Checkout is temporarily unavailable.");
@@ -242,7 +250,10 @@ export async function checkoutHandler(request: Request, env = undefined as Squar
         token,
         `/v2/orders/${encodeURIComponent(attempt.order_id)}`,
       );
-      if (!(await verifyStoredShipping(order, attempt.request_json, env)))
+      if (
+        (active && !saleMatches(order, cart)) ||
+        !(await verifyStoredShipping(order, attempt.request_json, env))
+      )
         throw new PaymentError(
           503,
           "Shipping and tax could not be verified. Please contact us before paying.",
@@ -262,7 +273,10 @@ export async function checkoutHandler(request: Request, env = undefined as Squar
       token,
       `/v2/orders/${encodeURIComponent(result.payment_link.order_id)}`,
     );
-    if (!hasExpectedShipping(calculatedOrder, shippingOrderFields(shipping)))
+    if (
+      (active && !saleMatches(calculatedOrder, cart)) ||
+      !hasExpectedShipping(calculatedOrder, shippingOrderFields(shipping))
+    )
       throw new PaymentError(
         503,
         "Shipping and tax could not be verified. Please contact us before paying.",

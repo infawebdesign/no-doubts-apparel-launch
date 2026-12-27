@@ -1,3 +1,5 @@
+import { Price, useSale } from "./Sale";
+import { unitPrice } from "@/lib/sale";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { prepareCheckout } from "@/lib/checkout-attempt";
@@ -23,11 +25,13 @@ const nav = [
 ] as const;
 
 export function Header() {
+  const active = useSale();
   const [open, setOpen] = useState(false);
   const [cartOpen, setCartOpen] = useState(false);
   const { count } = useCart();
 
   return (
+    <>{active && <Link to="/shop" className="block bg-bone px-3 py-2 text-center text-sm font-bold text-ink">Sale · $5 off every item · Ends Jan 10 at 11:59 PM ET</Link>}
     <header className="sticky top-0 z-50 h-20 shrink-0 border-b border-border bg-ink text-bone">
       <div className="mx-auto flex h-full max-w-[1700px] items-center justify-between gap-4 px-4 md:grid md:grid-cols-[auto_minmax(0,1fr)_auto] md:justify-normal sm:px-8">
         <Link to="/" className="display shrink-0 text-2xl tracking-tight sm:text-3xl">
@@ -92,7 +96,7 @@ export function Header() {
       )}
 
       <CartDrawer open={cartOpen} onOpenChange={setCartOpen} />
-    </header>
+    </header></>
   );
 }
 
@@ -126,7 +130,8 @@ function CartDrawer({ open, onOpenChange }: { open: boolean; onOpenChange: (v: b
     };
   }, [open, refreshPrices]);
 
-  const subtotal = lines.reduce((sum, line) => sum + (line.priceAmount ?? 0) * line.quantity, 0);
+  const active = useSale();
+  const subtotal = lines.reduce((sum, line) => sum + (line.priceAmount === null ? 0 : unitPrice(line.priceAmount, active)) * line.quantity, 0);
   const event = pickupEvent(shipping.method);
   const province = event?.province ?? shipping.province;
 
@@ -178,7 +183,7 @@ function CartDrawer({ open, onOpenChange }: { open: boolean; onOpenChange: (v: b
       }));
       const expectedPrices = lines.map((line) => ({
         variationId: line.squareVariationId,
-        amount: line.priceAmount,
+        amount: unitPrice(line.priceAmount!, active),
       }));
       const attempt = await prepareCheckout(items, destination, JSON.stringify(expectedPrices));
       const payload = {
@@ -337,7 +342,7 @@ function CartDrawer({ open, onOpenChange }: { open: boolean; onOpenChange: (v: b
                     <span className="text-sm font-semibold text-bone">
                       {line.priceAmount === null
                         ? "Unavailable"
-                        : formatPrice(line.priceAmount * line.quantity)}
+                        : <Price amount={line.priceAmount} quantity={line.quantity} />}
                     </span>
                   </div>
                 </li>

@@ -1,6 +1,7 @@
+import { Price } from "@/components/site/Sale";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { accentClass, formatPrice, type Product } from "@/lib/products";
+import { accentClass, type Product } from "@/lib/products";
 import {
   findSquareItem,
   itemInStock,
@@ -52,7 +53,7 @@ export function ProductCard({ product }: { product: Product }) {
           {product.colors && <p className="mt-1 text-xs text-muted-foreground">Black / White</p>}
         </div>
         <span className="shrink-0 text-sm font-semibold">
-          {isPending ? "—" : formatPrice(price)}
+          {isPending ? "—" : <Price amount={price} />}
         </span>
       </div>
     </Link>
